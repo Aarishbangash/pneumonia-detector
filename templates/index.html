@@ -1,0 +1,785 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>PneumoScan — Chest X-Ray Analysis</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@300;400;500&family=Syne:wght@400;600;700;800&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --bg:       #06090f;
+      --surface:  #0d1320;
+      --border:   #1c2a3a;
+      --accent:   #00d4ff;
+      --danger:   #ff4d4d;
+      --safe:     #00e5a0;
+      --warning:  #ffd166;
+      --text:     #e2eaf4;
+      --muted:    #5a7080;
+      --glow-a:   rgba(0,212,255,0.15);
+      --glow-d:   rgba(255,77,77,0.18);
+      --glow-s:   rgba(0,229,160,0.15);
+    }
+
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: 'DM Mono', monospace;
+      min-height: 100vh;
+      overflow-x: hidden;
+    }
+
+    /* Grid lines background */
+    body::before {
+      content: '';
+      position: fixed; inset: 0;
+      background-image:
+        linear-gradient(rgba(0,212,255,0.03) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(0,212,255,0.03) 1px, transparent 1px);
+      background-size: 40px 40px;
+      pointer-events: none;
+      z-index: 0;
+    }
+
+    .container {
+      max-width: 960px;
+      margin: 0 auto;
+      padding: 0 24px;
+      position: relative;
+      z-index: 1;
+    }
+
+    /* ── Header ── */
+    header {
+      padding: 32px 0 20px;
+      border-bottom: 1px solid var(--border);
+      margin-bottom: 48px;
+    }
+
+    .header-inner {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .logo {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+    }
+
+    .logo-icon {
+      width: 44px; height: 44px;
+      background: linear-gradient(135deg, var(--accent), #0088bb);
+      border-radius: 10px;
+      display: flex; align-items: center; justify-content: center;
+      box-shadow: 0 0 20px var(--glow-a);
+    }
+
+    .logo-icon svg { width: 24px; height: 24px; fill: #fff; }
+
+    .logo-text {
+      font-family: 'Syne', sans-serif;
+      font-size: 22px;
+      font-weight: 800;
+      letter-spacing: -0.5px;
+      color: #fff;
+    }
+
+    .logo-text span { color: var(--accent); }
+
+    .badge {
+      font-size: 10px;
+      padding: 4px 10px;
+      border: 1px solid var(--accent);
+      color: var(--accent);
+      border-radius: 20px;
+      letter-spacing: 1.5px;
+      text-transform: uppercase;
+    }
+
+    /* ── Main grid ── */
+    .main-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 24px;
+    }
+
+    @media (max-width: 680px) {
+      .main-grid { grid-template-columns: 1fr; }
+    }
+
+    /* ── Cards ── */
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 28px;
+      position: relative;
+      overflow: hidden;
+      transition: border-color 0.3s;
+    }
+
+    .card-label {
+      font-size: 10px;
+      letter-spacing: 2px;
+      text-transform: uppercase;
+      color: var(--muted);
+      margin-bottom: 18px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .card-label::before {
+      content: '';
+      display: block;
+      width: 16px; height: 1px;
+      background: var(--accent);
+    }
+
+    /* ── Upload zone ── */
+    .drop-zone {
+      border: 2px dashed var(--border);
+      border-radius: 12px;
+      padding: 40px 20px;
+      text-align: center;
+      cursor: pointer;
+      transition: all 0.25s ease;
+      background: rgba(255,255,255,0.01);
+    }
+
+    .drop-zone:hover,
+    .drop-zone.drag-over {
+      border-color: var(--accent);
+      background: var(--glow-a);
+    }
+
+    .drop-icon {
+      width: 56px; height: 56px;
+      margin: 0 auto 16px;
+      background: rgba(0,212,255,0.08);
+      border-radius: 50%;
+      display: flex; align-items: center; justify-content: center;
+      transition: transform 0.3s;
+    }
+
+    .drop-zone:hover .drop-icon { transform: scale(1.1); }
+
+    .drop-icon svg { width: 26px; height: 26px; stroke: var(--accent); fill: none; stroke-width: 1.5; }
+
+    .drop-title {
+      font-family: 'Syne', sans-serif;
+      font-size: 15px;
+      font-weight: 600;
+      color: #fff;
+      margin-bottom: 6px;
+    }
+
+    .drop-sub {
+      font-size: 11px;
+      color: var(--muted);
+      line-height: 1.6;
+    }
+
+    #file-input { display: none; }
+
+    /* Preview */
+    #preview-wrap {
+      margin-top: 16px;
+      display: none;
+      border-radius: 10px;
+      overflow: hidden;
+      border: 1px solid var(--border);
+      position: relative;
+    }
+
+    #preview-img {
+      width: 100%;
+      max-height: 260px;
+      object-fit: contain;
+      background: #000;
+      display: block;
+    }
+
+    .preview-name {
+      padding: 8px 12px;
+      font-size: 11px;
+      color: var(--muted);
+      background: rgba(0,0,0,0.4);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    /* ── Analyze button ── */
+    #analyze-btn {
+      width: 100%;
+      margin-top: 18px;
+      padding: 14px;
+      background: var(--accent);
+      color: #000;
+      border: none;
+      border-radius: 10px;
+      font-family: 'Syne', sans-serif;
+      font-size: 14px;
+      font-weight: 700;
+      letter-spacing: 1px;
+      text-transform: uppercase;
+      cursor: pointer;
+      transition: all 0.2s;
+      position: relative;
+      overflow: hidden;
+    }
+
+    #analyze-btn:hover:not(:disabled) {
+      background: #33ddff;
+      box-shadow: 0 0 24px var(--glow-a);
+      transform: translateY(-1px);
+    }
+
+    #analyze-btn:disabled {
+      opacity: 0.4;
+      cursor: not-allowed;
+    }
+
+    #analyze-btn .btn-spinner {
+      display: none;
+      width: 16px; height: 16px;
+      border: 2px solid rgba(0,0,0,0.3);
+      border-top-color: #000;
+      border-radius: 50%;
+      animation: spin 0.7s linear infinite;
+      margin: 0 auto;
+    }
+
+    #analyze-btn.loading .btn-text { display: none; }
+    #analyze-btn.loading .btn-spinner { display: block; }
+
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    /* ── Results panel ── */
+    .result-panel {
+      display: flex;
+      flex-direction: column;
+      gap: 20px;
+    }
+
+    /* Verdict */
+    .verdict-box {
+      border-radius: 12px;
+      padding: 22px;
+      display: none;
+      position: relative;
+      overflow: hidden;
+    }
+
+    .verdict-box.pneumonia {
+      background: rgba(255,77,77,0.07);
+      border: 1px solid rgba(255,77,77,0.4);
+    }
+
+    .verdict-box.normal {
+      background: rgba(0,229,160,0.07);
+      border: 1px solid rgba(0,229,160,0.4);
+    }
+
+    .verdict-tag {
+      font-size: 10px;
+      letter-spacing: 2px;
+      text-transform: uppercase;
+      margin-bottom: 10px;
+    }
+
+    .verdict-box.pneumonia .verdict-tag { color: var(--danger); }
+    .verdict-box.normal    .verdict-tag { color: var(--safe); }
+
+    .verdict-label {
+      font-family: 'Syne', sans-serif;
+      font-size: 28px;
+      font-weight: 800;
+      line-height: 1;
+      margin-bottom: 10px;
+    }
+
+    .verdict-box.pneumonia .verdict-label { color: var(--danger); }
+    .verdict-box.normal    .verdict-label { color: var(--safe); }
+
+    .verdict-note {
+      font-size: 12px;
+      color: var(--muted);
+      line-height: 1.6;
+    }
+
+    /* Probability bars */
+    .prob-section { display: none; }
+
+    .prob-row {
+      margin-bottom: 14px;
+    }
+
+    .prob-meta {
+      display: flex;
+      justify-content: space-between;
+      margin-bottom: 6px;
+      font-size: 12px;
+    }
+
+    .prob-name { color: var(--text); }
+    .prob-value { color: var(--accent); font-weight: 500; }
+
+    .prob-bar-bg {
+      height: 8px;
+      background: rgba(255,255,255,0.05);
+      border-radius: 99px;
+      overflow: hidden;
+    }
+
+    .prob-bar-fill {
+      height: 100%;
+      border-radius: 99px;
+      width: 0%;
+      transition: width 0.8s cubic-bezier(0.16,1,0.3,1);
+    }
+
+    .prob-bar-fill.pneumonia { background: linear-gradient(90deg, #ff4d4d, #ff8080); }
+    .prob-bar-fill.normal    { background: linear-gradient(90deg, #00e5a0, #66f2c6); }
+
+    /* Stats grid */
+    .stats-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 12px;
+      display: none;
+    }
+
+    .stat-box {
+      background: rgba(255,255,255,0.03);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 14px;
+    }
+
+    .stat-label {
+      font-size: 10px;
+      letter-spacing: 1.5px;
+      text-transform: uppercase;
+      color: var(--muted);
+      margin-bottom: 6px;
+    }
+
+    .stat-value {
+      font-family: 'Syne', sans-serif;
+      font-size: 20px;
+      font-weight: 700;
+      color: #fff;
+    }
+
+    /* Empty state */
+    .empty-state {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      padding: 40px 20px;
+      opacity: 0.4;
+    }
+
+    .empty-state svg { width: 40px; height: 40px; stroke: var(--muted); fill: none; stroke-width: 1; margin-bottom: 14px; }
+    .empty-state p { font-size: 12px; color: var(--muted); line-height: 1.7; }
+
+    /* ── Model info strip ── */
+    .info-strip {
+      margin-top: 28px;
+      padding: 18px 24px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 16px;
+    }
+
+    @media (max-width: 600px) {
+      .info-strip { grid-template-columns: repeat(2, 1fr); }
+    }
+
+    .info-item { text-align: center; }
+
+    .info-val {
+      font-family: 'Syne', sans-serif;
+      font-size: 18px;
+      font-weight: 700;
+      color: var(--accent);
+    }
+
+    .info-key {
+      font-size: 10px;
+      color: var(--muted);
+      letter-spacing: 1px;
+      text-transform: uppercase;
+      margin-top: 3px;
+    }
+
+    /* Disclaimer */
+    .disclaimer {
+      margin-top: 20px;
+      font-size: 11px;
+      color: var(--muted);
+      text-align: center;
+      line-height: 1.7;
+      padding: 0 20px;
+    }
+
+    /* Error toast */
+    #error-toast {
+      display: none;
+      background: rgba(255,77,77,0.12);
+      border: 1px solid rgba(255,77,77,0.4);
+      border-radius: 10px;
+      padding: 12px 16px;
+      font-size: 12px;
+      color: var(--danger);
+      margin-top: 14px;
+    }
+
+    /* Scanning animation */
+    @keyframes scanline {
+      0%   { top: -5%; opacity: 0.7; }
+      100% { top: 105%; opacity: 0; }
+    }
+
+    .scan-overlay {
+      position: absolute; inset: 0;
+      pointer-events: none;
+      display: none;
+    }
+
+    .scan-overlay.active { display: block; }
+
+    .scan-line {
+      position: absolute;
+      left: 0; right: 0;
+      height: 3px;
+      background: linear-gradient(90deg, transparent, var(--accent), transparent);
+      animation: scanline 1.2s ease-in-out infinite;
+      box-shadow: 0 0 10px var(--accent);
+    }
+
+    footer {
+      margin-top: 40px;
+      padding: 20px 0 32px;
+      border-top: 1px solid var(--border);
+      text-align: center;
+      font-size: 11px;
+      color: var(--muted);
+    }
+  </style>
+</head>
+<body>
+
+<div class="container">
+
+  <header>
+    <div class="header-inner">
+      <div class="logo">
+        <div class="logo-icon">
+          <svg viewBox="0 0 24 24"><path d="M4.5 6.375a4.125 4.125 0 1 1 8.25 0 4.125 4.125 0 0 1-8.25 0ZM14.25 8.625a3.375 3.375 0 1 1 6.75 0 3.375 3.375 0 0 1-6.75 0ZM1.5 19.125a7.125 7.125 0 0 1 14.25 0v.003l-.001.119a.75.75 0 0 1-.363.63 13.067 13.067 0 0 1-6.761 1.873c-2.472 0-4.786-.684-6.76-1.873a.75.75 0 0 1-.364-.63l-.001-.122ZM17.25 19.128l-.001.144a2.25 2.25 0 0 1-.233.96 10.088 10.088 0 0 0 5.06-1.01.75.75 0 0 0 .42-.643 4.875 4.875 0 0 0-6.957-4.611 8.586 8.586 0 0 1 1.71 5.157v.003Z"/></svg>
+        </div>
+        <div>
+          <div class="logo-text">Pneumo<span>Scan</span></div>
+        </div>
+      </div>
+      <div class="badge">ResNet-50 · Transfer Learning</div>
+    </div>
+  </header>
+
+  <div class="main-grid">
+
+    <!-- Upload Card -->
+    <div class="card">
+      <div class="card-label">Upload X-Ray</div>
+
+      <div class="drop-zone" id="drop-zone">
+        <div class="drop-icon">
+          <svg viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 16.5V9.75m0 0 3 3m-3-3-3 3M6.75 19.5a4.5 4.5 0 0 1-1.41-8.775 5.25 5.25 0 0 1 10.338-2.32 3 3 0 0 1 3.816 3.63A3.75 3.75 0 0 1 18 19.5H6.75Z"/>
+          </svg>
+        </div>
+        <div class="drop-title">Drop X-ray image here</div>
+        <div class="drop-sub">or click to browse<br>JPG, JPEG, PNG supported</div>
+        <input type="file" id="file-input" accept=".jpg,.jpeg,.png">
+      </div>
+
+      <div id="preview-wrap">
+        <div style="position:relative;">
+          <img id="preview-img" alt="X-ray preview">
+          <div class="scan-overlay" id="scan-overlay">
+            <div class="scan-line"></div>
+          </div>
+        </div>
+        <div class="preview-name" id="preview-name"></div>
+      </div>
+
+      <div id="error-toast"></div>
+
+      <button id="analyze-btn" disabled>
+        <span class="btn-text">Analyze X-Ray</span>
+        <span class="btn-spinner"></span>
+      </button>
+    </div>
+
+    <!-- Results Card -->
+    <div class="card result-panel" id="result-panel">
+      <div class="card-label">Diagnostic Report</div>
+
+      <!-- Empty state -->
+      <div class="empty-state" id="empty-state">
+        <svg viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M9 12h3.75M9 15h3.75M9 18h3.75m3 .75H18a2.25 2.25 0 0 0 2.25-2.25V6.108c0-1.135-.845-2.098-1.976-2.192a48.424 48.424 0 0 0-1.123-.08m-5.801 0c-.065.21-.1.433-.1.664 0 .414.336.75.75.75h4.5a.75.75 0 0 0 .75-.75 2.25 2.25 0 0 0-.1-.664m-5.8 0A2.251 2.251 0 0 1 13.5 2.25H15c1.012 0 1.867.668 2.15 1.586m-5.8 0c-.376.023-.75.05-1.124.08C9.095 4.01 8.25 4.973 8.25 6.108V8.25m0 0H4.875c-.621 0-1.125.504-1.125 1.125v11.25c0 .621.504 1.125 1.125 1.125h9.75c.621 0 1.125-.504 1.125-1.125V9.375c0-.621-.504-1.125-1.125-1.125H8.25ZM6.75 12h.008v.008H6.75V12Zm0 3h.008v.008H6.75V15Zm0 3h.008v.008H6.75V18Z"/>
+        </svg>
+        <p>Upload a chest X-ray image<br>and click Analyze to see<br>the diagnostic report</p>
+      </div>
+
+      <!-- Verdict -->
+      <div class="verdict-box" id="verdict-box">
+        <div class="verdict-tag" id="verdict-tag">DIAGNOSIS</div>
+        <div class="verdict-label" id="verdict-label">—</div>
+        <div class="verdict-note" id="verdict-note"></div>
+      </div>
+
+      <!-- Probabilities -->
+      <div class="prob-section" id="prob-section">
+        <div class="card-label" style="margin-bottom:12px;">Probability Breakdown</div>
+
+        <div class="prob-row">
+          <div class="prob-meta">
+            <span class="prob-name">PNEUMONIA</span>
+            <span class="prob-value" id="pneu-pct">—</span>
+          </div>
+          <div class="prob-bar-bg">
+            <div class="prob-bar-fill pneumonia" id="pneu-bar"></div>
+          </div>
+        </div>
+
+        <div class="prob-row">
+          <div class="prob-meta">
+            <span class="prob-name">NORMAL</span>
+            <span class="prob-value" id="norm-pct">—</span>
+          </div>
+          <div class="prob-bar-bg">
+            <div class="prob-bar-fill normal" id="norm-bar"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Stats -->
+      <div class="stats-grid" id="stats-grid">
+        <div class="stat-box">
+          <div class="stat-label">Confidence</div>
+          <div class="stat-value" id="stat-conf">—</div>
+        </div>
+        <div class="stat-box">
+          <div class="stat-label">Threshold</div>
+          <div class="stat-value" id="stat-thresh">—</div>
+        </div>
+        <div class="stat-box">
+          <div class="stat-label">Sensitivity</div>
+          <div class="stat-value">97.18%</div>
+        </div>
+        <div class="stat-box">
+          <div class="stat-label">Specificity</div>
+          <div class="stat-value">81.62%</div>
+        </div>
+      </div>
+
+    </div>
+  </div>
+
+  <!-- Model Info Strip -->
+  <div class="info-strip">
+    <div class="info-item">
+      <div class="info-val">ResNet-50</div>
+      <div class="info-key">Architecture</div>
+    </div>
+    <div class="info-item">
+      <div class="info-val">92.93%</div>
+      <div class="info-key">Test Accuracy</div>
+    </div>
+    <div class="info-item">
+      <div class="info-val">0.9663</div>
+      <div class="info-key">AUC Score</div>
+    </div>
+    <div class="info-item">
+      <div class="info-val">0.25</div>
+      <div class="info-key">Decision Threshold</div>
+    </div>
+  </div>
+
+  <p class="disclaimer">
+    ⚠️ This tool is intended for <strong>research and educational purposes only</strong>.
+    It is not a substitute for professional medical diagnosis.
+    Always consult a qualified physician for clinical decisions.
+  </p>
+
+  <footer>PneumoScan · ResNet-50 Transfer Learning · Chest X-Ray Pneumonia Detection</footer>
+
+</div>
+
+<script>
+  const dropZone    = document.getElementById('drop-zone');
+  const fileInput   = document.getElementById('file-input');
+  const previewWrap = document.getElementById('preview-wrap');
+  const previewImg  = document.getElementById('preview-img');
+  const previewName = document.getElementById('preview-name');
+  const analyzeBtn  = document.getElementById('analyze-btn');
+  const scanOverlay = document.getElementById('scan-overlay');
+  const errorToast  = document.getElementById('error-toast');
+
+  // Results elements
+  const emptyState  = document.getElementById('empty-state');
+  const verdictBox  = document.getElementById('verdict-box');
+  const verdictTag  = document.getElementById('verdict-tag');
+  const verdictLabel = document.getElementById('verdict-label');
+  const verdictNote  = document.getElementById('verdict-note');
+  const probSection  = document.getElementById('prob-section');
+  const statsGrid    = document.getElementById('stats-grid');
+  const pneuPct      = document.getElementById('pneu-pct');
+  const normPct      = document.getElementById('norm-pct');
+  const pneuBar      = document.getElementById('pneu-bar');
+  const normBar      = document.getElementById('norm-bar');
+  const statConf     = document.getElementById('stat-conf');
+  const statThresh   = document.getElementById('stat-thresh');
+
+  let selectedFile = null;
+
+  // Drag & drop
+  dropZone.addEventListener('click', () => fileInput.click());
+
+  dropZone.addEventListener('dragover', e => {
+    e.preventDefault();
+    dropZone.classList.add('drag-over');
+  });
+
+  dropZone.addEventListener('dragleave', () => dropZone.classList.remove('drag-over'));
+
+  dropZone.addEventListener('drop', e => {
+    e.preventDefault();
+    dropZone.classList.remove('drag-over');
+    const file = e.dataTransfer.files[0];
+    if (file) loadFile(file);
+  });
+
+  fileInput.addEventListener('change', () => {
+    if (fileInput.files[0]) loadFile(fileInput.files[0]);
+  });
+
+  function loadFile(file) {
+    const validTypes = ['image/jpeg', 'image/jpg', 'image/png'];
+    if (!validTypes.includes(file.type)) {
+      showError('Invalid file type. Please upload a JPG or PNG image.');
+      return;
+    }
+    selectedFile = file;
+    hideError();
+    resetResults();
+
+    const reader = new FileReader();
+    reader.onload = e => {
+      previewImg.src = e.target.result;
+      previewName.textContent = file.name;
+      previewWrap.style.display = 'block';
+      analyzeBtn.disabled = false;
+    };
+    reader.readAsDataURL(file);
+  }
+
+  analyzeBtn.addEventListener('click', async () => {
+    if (!selectedFile) return;
+
+    analyzeBtn.classList.add('loading');
+    analyzeBtn.disabled = true;
+    scanOverlay.classList.add('active');
+    hideError();
+    resetResults();
+
+    const formData = new FormData();
+    formData.append('file', selectedFile);
+
+    try {
+      const res = await fetch('/predict', { method: 'POST', body: formData });
+      const data = await res.json();
+
+      if (!res.ok) {
+        showError(data.error || 'Prediction failed. Please try again.');
+        return;
+      }
+
+      showResults(data);
+    } catch (err) {
+      showError('Network error. Please check your connection.');
+    } finally {
+      analyzeBtn.classList.remove('loading');
+      analyzeBtn.disabled = false;
+      scanOverlay.classList.remove('active');
+    }
+  });
+
+  function showResults(data) {
+    emptyState.style.display = 'none';
+
+    // Verdict
+    verdictBox.style.display = 'block';
+    if (data.is_pneumonia) {
+      verdictBox.className = 'verdict-box pneumonia';
+      verdictTag.textContent = '⚠ DIAGNOSIS';
+      verdictLabel.textContent = 'PNEUMONIA';
+      verdictNote.textContent = 'Pneumonia indicators detected. Further clinical evaluation is strongly recommended.';
+    } else {
+      verdictBox.className = 'verdict-box normal';
+      verdictTag.textContent = '✓ DIAGNOSIS';
+      verdictLabel.textContent = 'NORMAL';
+      verdictNote.textContent = 'No significant pneumonia indicators detected. Routine follow-up as clinically appropriate.';
+    }
+
+    // Probs
+    probSection.style.display = 'block';
+    pneuPct.textContent = data.pneumonia_probability.toFixed(1) + '%';
+    normPct.textContent = data.normal_probability.toFixed(1) + '%';
+
+    setTimeout(() => {
+      pneuBar.style.width = data.pneumonia_probability + '%';
+      normBar.style.width = data.normal_probability + '%';
+    }, 50);
+
+    // Stats
+    statsGrid.style.display = 'grid';
+    statConf.textContent   = data.confidence.toFixed(1) + '%';
+    statThresh.textContent = data.threshold;
+  }
+
+  function resetResults() {
+    emptyState.style.display = 'flex';
+    verdictBox.style.display = 'none';
+    probSection.style.display = 'none';
+    statsGrid.style.display = 'none';
+    pneuBar.style.width = '0%';
+    normBar.style.width = '0%';
+  }
+
+  function showError(msg) {
+    errorToast.textContent = '⚠ ' + msg;
+    errorToast.style.display = 'block';
+  }
+
+  function hideError() {
+    errorToast.style.display = 'none';
+  }
+</script>
+</body>
+</html>
